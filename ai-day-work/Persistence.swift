@@ -9,13 +9,21 @@ import CoreData
 
 struct PersistenceController {
     static let shared = PersistenceController()
+    
+    // Add a completion handler for when the persistent stores are loaded
+    static var storeLoadedCompletion: (() -> Void)?
 
     static var preview: PersistenceController = {
         let result = PersistenceController(inMemory: true)
         let viewContext = result.container.viewContext
-        for _ in 0..<10 {
-            let newItem = Item(context: viewContext)
-            newItem.timestamp = Date()
+        for i in 0..<5 {
+            let newTask = NSEntityDescription.insertNewObject(forEntityName: "Task", into: viewContext)
+            newTask.setValue(UUID(), forKey: "id")
+            newTask.setValue("Sample Task \(i + 1)", forKey: "title")
+            newTask.setValue(i % 2 == 0, forKey: "isCompleted")
+            newTask.setValue(Date(), forKey: "createdAt")
+            newTask.setValue(Int16(i), forKey: "order")
+            newTask.setValue(Date(), forKey: "updatedAt")
         }
         do {
             try viewContext.save()
@@ -35,7 +43,8 @@ struct PersistenceController {
         if inMemory {
             container.persistentStoreDescriptions.first!.url = URL(fileURLWithPath: "/dev/null")
         }
-        container.viewContext.automaticallyMergesChangesFromParent = true
+        
+        // Load the persistent stores asynchronously
         container.loadPersistentStores(completionHandler: { (storeDescription, error) in
             if let error = error as NSError? {
                 // Replace this implementation with code to handle the error appropriately.
@@ -51,6 +60,62 @@ struct PersistenceController {
                 */
                 fatalError("Unresolved error \(error), \(error.userInfo)")
             }
+            
+            // Call the completion handler when stores are loaded
+            DispatchQueue.main.async {
+                PersistenceController.storeLoadedCompletion?()
+            }
         })
+        
+        // Set up the view context properties (these don't require the stores to be loaded)
+        container.viewContext.automaticallyMergesChangesFromParent = true
+        container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+    }
+    
+    // MARK: - Task Operations
+    
+    func saveContext() {
+        let context = container.viewContext
+        if context.hasChanges {
+            do {
+                try context.save()
+            } catch {
+                let nsError = error as NSError
+                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
+            }
+        }
+    }
+    
+    func createTask(title: String) -> NSManagedObject {
+        let context = container.viewContext
+        let task = NSEntityDescription.insertNewObject(forEntityName: "Task", into: context)
+        task.setValue(UUID(), forKey: "id")
+        task.setValue(title, forKey: "title")
+        task.setValue(false, forKey: "isCompleted")
+        task.setValue(Date(), forKey: "createdAt")
+        task.setValue(Date(), forKey: "updatedAt")
+        task.setValue(Int16(getTaskCount()), forKey: "order")
+        return task
+    }
+    
+    func getTaskCount() -> Int {
+        let context = container.viewContext
+        let fetchRequest = NSFetchRequest<NSFetchRequestResult>(entityName: "Task")
+        do {
+            let count = try context.count(for: fetchRequest)
+            return count
+        } catch {
+            print("Error counting tasks: \(error)")
+            return 0
+        }
+    }
+    
+    func updateTaskOrder(tasks: [NSManagedObject]) {
+        let context = container.viewContext
+        for (index, task) in tasks.enumerated() {
+            task.setValue(Int16(index), forKey: "order")
+            task.setValue(Date(), forKey: "updatedAt")
+        }
+        saveContext()
     }
 }
