@@ -12,26 +12,29 @@ import AppKit
 struct ai_day_workApp: App {
     let persistenceController = PersistenceController.shared
     @StateObject private var statusBarController = StatusBarController()
-    @State private var isStoreLoaded = false
     
     init() {
-        // Set up the completion handler to be notified when Core Data is ready
+        // Note: We can't use [weak self] here because ai_day_workApp is a struct
+        // Structs don't need weak references because they're value types, not reference types
         PersistenceController.storeLoadedCompletion = {
-            DispatchQueue.main.async {
-                self.isStoreLoaded = true
-            }
+            // The completion handler will be called on the main queue by Persistence.swift
+            print("Core Data store loaded")
         }
     }
     
     var body: some Scene {
         WindowGroup {
-            if isStoreLoaded {
-                ContentView()
-                    .environment(\.managedObjectContext, persistenceController.container.viewContext)
-            } else {
-                ProgressView("Loading data...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            ContentView()
+                .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                .onAppear {
+                    // Initialize status bar after the main window appears
+                    // This ensures graphics system is properly initialized
+                    DispatchQueue.main.async {
+                        if statusBarController.statusItem == nil {
+                            statusBarController.setupStatusBar()
+                        }
+                    }
+                }
         }
         .commands {
             CommandGroup(after: .windowSize) {
@@ -51,13 +54,17 @@ struct ai_day_workApp: App {
 }
 
 class StatusBarController: ObservableObject {
-    private var statusItem: NSStatusItem?
+    var statusItem: NSStatusItem?
     
     init() {
-        setupStatusBar()
+        // Delay initialization to avoid graphics system conflicts
+        // Setup will be called from the main view's onAppear
     }
     
-    private func setupStatusBar() {
+    func setupStatusBar() {
+        // Check if already initialized
+        guard statusItem == nil else { return }
+        
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem?.button {
