@@ -154,7 +154,16 @@ struct ContentView: View {
         withAnimation {
             var taskArray = Array(tasks)
             taskArray.move(fromOffsets: source, toOffset: destination)
-            PersistenceController.shared.updateTaskOrder(tasks: taskArray)
+            
+            // Extract task IDs in the new order
+            let taskIds = taskArray.compactMap { $0.id }
+            
+            // Update task order using the thread-safe method
+            PersistenceController.shared.updateTaskOrderSafely(with: taskIds) { error in
+                if let error = error {
+                    print("Error updating task order: \(error)")
+                }
+            }
         }
     }
     
@@ -210,10 +219,13 @@ struct TaskRowView: View {
     private func toggleCompletion() {
         task.isCompleted.toggle()
         task.updatedAt = Date()
-        do {
-            try task.managedObjectContext?.save()
-        } catch {
-            print("Error updating task: \(error)")
+        // Use the task's managed object context for saving
+        if let context = task.managedObjectContext {
+            do {
+                try context.save()
+            } catch {
+                print("Error updating task: \(error)")
+            }
         }
     }
 }

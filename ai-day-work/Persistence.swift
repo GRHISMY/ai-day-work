@@ -111,11 +111,46 @@ struct PersistenceController {
     }
     
     func updateTaskOrder(tasks: [NSManagedObject]) {
+        // This function is now deprecated - use the safer updateTaskOrderSafely in ContentView instead
+        // Keeping it for backward compatibility but it's not recommended for drag operations
         let context = container.viewContext
-        for (index, task) in tasks.enumerated() {
-            task.setValue(Int16(index), forKey: "order")
-            task.setValue(Date(), forKey: "updatedAt")
+        context.perform {
+            for (index, task) in tasks.enumerated() {
+                task.setValue(Int16(index), forKey: "order")
+                task.setValue(Date(), forKey: "updatedAt")
+            }
+            self.saveContext()
         }
-        saveContext()
+    }
+    
+    // Thread-safe version for updating task order
+    func updateTaskOrderSafely(with taskIds: [UUID], completion: @escaping (Error?) -> Void = { _ in }) {
+        container.performBackgroundTask { context in
+            let fetchRequest: NSFetchRequest<Task> = Task.fetchRequest()
+            fetchRequest.predicate = NSPredicate(format: "id IN %@", taskIds)
+            
+            do {
+                let tasks = try context.fetch(fetchRequest)
+                let taskDict = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id ?? UUID(), $0) })
+                
+                for (index, taskId) in taskIds.enumerated() {
+                    if let task = taskDict[taskId] {
+                        task.order = Int16(index)
+                        task.updatedAt = Date()
+                    }
+                }
+                
+                if context.hasChanges {
+                    try context.save()
+                    DispatchQueue.main.async {
+                        completion(nil)
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    completion(error)
+                }
+            }
+        }
     }
 }
