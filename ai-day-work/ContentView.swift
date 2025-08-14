@@ -22,7 +22,6 @@ struct ContentView: View {
     
     @State private var newTaskTitle = ""
     @State private var isAddingTask = false
-    @State private var dragTask: CDTask?
     @State private var showSettings = false
     
     init() {
@@ -41,11 +40,6 @@ struct ContentView: View {
             List {
                 ForEach(tasks) { task in
                     TaskRowView(task: task)
-                        .onDrag {
-                            dragTask = task
-                            return NSItemProvider(object: NSString(string: task.id?.uuidString ?? ""))
-                        }
-                        .onDrop(of: [.text], delegate: TaskDropDelegate(currentTask: task, tasks: Array(tasks), moveTask: moveTask))
                 }
                 .onMove(perform: moveTasks)
                 .onDelete(perform: deleteTasks)
@@ -164,19 +158,7 @@ struct ContentView: View {
         }
     }
     
-    private func moveTask(from sourceTask: CDTask, to destinationTask: CDTask) {
-        guard sourceTask != destinationTask else { return }
         
-        withAnimation {
-            var taskArray = Array(tasks)
-            guard let sourceIndex = taskArray.firstIndex(of: sourceTask),
-                  let destinationIndex = taskArray.firstIndex(of: destinationTask) else { return }
-            
-            taskArray.move(fromOffsets: IndexSet(integer: sourceIndex), toOffset: destinationIndex)
-            PersistenceController.shared.updateTaskOrder(tasks: taskArray)
-        }
-    }
-    
     private func deleteTasks(offsets: IndexSet) {
         withAnimation {
             offsets.map { tasks[$0] }.forEach(viewContext.delete)
@@ -198,7 +180,8 @@ struct TaskRowView: View {
             Image(systemName: "line.horizontal.3")
                 .foregroundColor(.secondary)
                 .padding(.trailing, 4)
-                .opacity(0.5)
+                .opacity(0.7)
+                .font(.title3)
             
             Button(action: {
                 toggleCompletion()
@@ -220,7 +203,7 @@ struct TaskRowView: View {
         .padding(.horizontal, 4)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color.clear)
+                .fill(Color(NSColor.controlBackgroundColor))
         )
     }
     
@@ -235,26 +218,6 @@ struct TaskRowView: View {
     }
 }
 
-struct TaskDropDelegate: DropDelegate {
-    let currentTask: CDTask
-    let tasks: [CDTask]
-    let moveTask: (CDTask, CDTask) -> Void
-    
-    func performDrop(info: DropInfo) -> Bool {
-        // This method is called when the drag operation completes
-        return true
-    }
-    
-    func dropEntered(info: DropInfo) {
-        // This is called when a drag operation enters this view
-        // For now, we'll rely on the onMove method for reordering
-    }
-    
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        // This method determines what happens when the item is dropped
-        return DropProposal(operation: .move)
-    }
-}
 
 struct AddTaskView: View {
     @State private var taskTitle = ""
